@@ -7,13 +7,13 @@
   dependency, or shared build environment.
 - Competitor code and dependencies live only here, in arm-specific locked
   environments.
-- Consume Yosoi only as an immutable built release artifact.
+- Consume Yosoi as an immutable built artifact. The Surface dogfooding lane may use a checksummed CLI built from a pinned source revision.
 
 ## Scope
 
 - Required quadrants are parser/selector engines, HTTP scraping frameworks,
   and rendered browser Requests, in that order.
-- Browser automation, hosted APIs, paid services, and hosted-only capabilities
+- Browser automation outside the Surface dogfooding lane, paid API arms, and hosted-only capabilities
   are out of scope.
 - The public caveman lane is pure Rust. Python and Node binding overhead is a
   separate internal diagnostic.
