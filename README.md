@@ -77,8 +77,13 @@ boundary checks. Time-to-first-output and allocation counts were not measured.
 | V2 diagnostics | 36 document/query/projection cells plus typed extraction | Separate five-campaign cells, conformance, malformed-input, and resource-bound checks |
 
 V2 covers HTML, XML, JSON, decoded text, rendered DOM, and accessibility trees.
-It has no cross-format aggregate or public KPI score. Browser automation,
+It has no cross-format aggregate or public KPI score. Outside the dedicated Surface lane, browser automation,
 hosted APIs, paid services, persistent sessions, and Actions are outside this lab.
+
+## Surface dogfooding
+
+The experimental browser and document cases run in a dedicated lane. See the
+[Surface dogfooding runner](surface_dogfood/README.md) for scope and evidence.
 
 ## Reproduce and inspect
 
