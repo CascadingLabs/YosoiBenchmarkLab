@@ -164,6 +164,13 @@ def attempt(case, arm, args, destination, campaign, langfuse=None):
               "minimum_actions": minimum_actions(case)}
     if arm not in {"reference", "repeat-diagnostic"}:
         result.update(model=MODEL, effort=EFFORT, thread=thread, usage=usage or {"total": fallback_usage})
+    if arm == "surface-ax":
+        native_commands = {}
+        for row in jsonl(destination / "native-tools.jsonl"):
+            operation = native_commands.setdefault(row["command"]["op"], {"count": 0, "elapsed_ns": 0})
+            operation["count"] += 1
+            operation["elapsed_ns"] += row["elapsed_ns"]
+        result["native_commands"] = native_commands
     if archive.is_file():
         result["offline_replay"] = archive_command(args, "replay", archive, destination)
     save(destination / "result.json", result)

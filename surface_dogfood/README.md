@@ -73,7 +73,9 @@ Yosoi still checks eligibility and dispatches the effect. The compact reply
 includes its authoritative receipt and a fresh view. When AX omits table rows
 or other detail, `dom_search` looks for a named row, link, or button through a
 bounded DOM lookup. The full calls and replies are saved in `native-tools.jsonl`
-alongside model-visible tool replies.
+alongside model-visible tool replies. Native durations in these logs and the
+per-operation breakdown in `result.json` include the CLI round trip and
+checkpointing, and exclude model time.
 
 The pilot exercises page budgets with Terra. It does not measure a smaller
 model or enforce a provider-specific token budget. Byte and item caps bound

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -57,3 +58,6 @@ class CompactViewTests(TestCase):
             self.assertEqual(second["items"], [{"role": "heading", "name": "Two"}])
             self.assertFalse(second["more"])
             self.assertEqual(surface.return_value.command.call_args.args[0]["request"]["continuation"], "backend-page-2")
+            events = [json.loads(line) for line in (Path(directory) / "native-tools.jsonl").read_text().splitlines()]
+            self.assertEqual([event["command"]["op"] for event in events], ["observe", "read_view", "read_view"])
+            self.assertTrue(all(isinstance(event["elapsed_ns"], int) and event["elapsed_ns"] >= 0 for event in events))

@@ -3,6 +3,7 @@
 from collections import deque
 import json
 from pathlib import Path
+from time import perf_counter_ns
 
 from .adapters import Surface, encoded
 
@@ -28,14 +29,17 @@ class AxView:
         self.operation = {"kind": "overview"}
 
     def native(self, command):
+        start = perf_counter_ns()
+        result = None
         try:
             result = self.surface.command(command)
         except Exception as failure:
             result = {"error": str(failure)}
             raise
         finally:
+            elapsed = perf_counter_ns() - start
             with self.ledger.open("a") as log:
-                log.write(encoded({"command": command, "result": result}) + "\n")
+                log.write(encoded({"command": command, "result": result, "elapsed_ns": elapsed}) + "\n")
         return result
 
     def read(self, operation):
