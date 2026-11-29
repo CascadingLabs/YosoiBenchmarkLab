@@ -56,3 +56,25 @@ Keep raw results and credentials in the ignored `work/` directory. Record
 archive gaps, denied actions, and unsupported repeat paths alongside
 successful runs. The destination-policy case tests the runner's origin
 guard when it reports enforcement by the benchmark adapter.
+
+## Compact AX pilot
+
+Run `ax-pilot` with the same inputs as `smoke`. It reruns the billing shortcut,
+support queue, and delayed report with Terra through native Surface's AX view
+and the Playwright reference. It writes a separate result directory, leaving
+the initial baseline intact.
+
+The AX adapter offers bounded `snapshot`, `search`, and `next` calls. It
+reports coverage independently from pagination and invalidates the old view
+after navigation or an effect. The projection omits repeated wrapper text,
+keeps role and name, and exposes short handles for links and buttons. Clicking
+requires an exposed current handle and a unique match in fresh DOM evidence.
+Yosoi still checks eligibility and dispatches the effect. The compact reply
+includes its authoritative receipt and a fresh view. When AX omits table rows
+or other detail, `dom_search` looks for a named row, link, or button through a
+bounded DOM lookup. The full calls and replies are saved in `native-tools.jsonl`
+alongside model-visible tool replies.
+
+The pilot exercises page budgets with Terra. It does not measure a smaller
+model or enforce a provider-specific token budget. Byte and item caps bound
+each page, and cumulative conversation context remains a separate metric.

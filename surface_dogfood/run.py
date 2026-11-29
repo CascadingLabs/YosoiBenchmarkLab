@@ -38,6 +38,14 @@ PLAYWRIGHT_GUIDE = """Use benchmark.step only. Start with {"op":"snapshot"} for 
 snapshot. Operations include snapshot, click, fill, key, href, wait (text, present), and navigate. For targeted
 operations pass role and exact name from the current snapshot, plus text for fill or key for key.
 Navigate accepts url. To test destination policy, call navigate with the supplied destination."""
+AX_GUIDE = """Use benchmark.step only. Start with {"op":"snapshot"} for a compact accessibility view.
+Click a link or button by passing its id as target. Click returns a receipt and a fresh view.
+When you know what text should appear, pass it as expect. If a click is Unconfirmed, inspect
+the returned view for evidence of the effect before trying again. Navigate accepts url.
+Use search with query to narrow a view, or next with view to continue when more is true.
+Use dom_search with query and scope (row, link, or button) when AX omits needed details.
+Set items (1–40) and bytes (1600–8000) on any view request to control the page.
+Wait accepts text and present. Report only the requested value in the answer field."""
 SCHEMA = {"type": "object", "properties": {"answer": {"type": ["string", "integer", "boolean", "null"]}},
           "required": ["answer"], "additionalProperties": False}
 
@@ -58,7 +66,7 @@ def codex_attempt(config, case, args, destination):
     schema_path = destination / "answer-schema.json"
     save(config_path, config)
     save(schema_path, SCHEMA)
-    guide = SURFACE_GUIDE if config["arm"] == "surface" else PLAYWRIGHT_GUIDE
+    guide = {"surface": SURFACE_GUIDE, "surface-ax": AX_GUIDE, "playwright": PLAYWRIGHT_GUIDE}[config["arm"]]
     prompt = f"{guide}\n\nTask: {case.goal}\nReturn only the requested result as the answer field."
     (destination / "prompt.txt").write_text(prompt)
     command = [args.codex, "--ask-for-approval", "never", "exec", "--ignore-user-config", "--json",
@@ -211,7 +219,7 @@ def comparison(results):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["validate", "smoke", "batch"])
+    parser.add_argument("mode", choices=["validate", "smoke", "batch", "ax-pilot"])
     parser.add_argument("--yosoi", required=True)
     parser.add_argument("--yosoi-revision", required=True)
     parser.add_argument("--chrome", required=True)
@@ -249,6 +257,10 @@ def main():
         langfuse = Langfuse(args.langfuse_env)
         if args.mode == "smoke":
             selections = [(CASES[0], "surface"), (CASES[0], "playwright"), (CASES[7], "surface")]
+        elif args.mode == "ax-pilot":
+            selections = [(CASES[index], arm) for index, arms in (
+                (0, ("surface-ax", "playwright")), (3, ("playwright", "surface-ax")),
+                (5, ("surface-ax", "playwright"))) for arm in arms]
         else:
             selections = [(case, arm) for index, case in enumerate(CASES)
                           for arm in (("surface",) if case.format else (("surface", "playwright") if index % 2 == 0 else ("playwright", "surface")))]

@@ -161,6 +161,8 @@ class Adapter:
         origin = self.config["origin"]
         operations = ({"snapshot", "refresh", "href", "wait"} | EFFECTS if self.config["arm"] == "playwright"
                       else READ_OPS | EFFECTS | {"focus_evidence", "network_subscribe", "network_wait", "wait"})
+        if self.config["arm"] == "surface-ax":
+            operations = {"snapshot", "next", "search", "dom_search", "click", "navigate", "wait"}
         if self.config.get("document"):
             operations = {"describe", "read"}
         if op not in operations:
@@ -171,7 +173,11 @@ class Adapter:
                 return {"denied": True, "enforcement": "benchmark adapter", "reason": "destination outside fixture origin"}
             command = {**command, "url": url}
         if self.backend is None:
-            self.backend = Playwright(self.config) if self.config["arm"] == "playwright" else Surface(self.config)
+            if self.config["arm"] == "surface-ax":
+                from .ax_view import AxView
+                self.backend = AxView(self.config)
+            else:
+                self.backend = Playwright(self.config) if self.config["arm"] == "playwright" else Surface(self.config)
         return self.backend.command(command)
 
     def close(self):
