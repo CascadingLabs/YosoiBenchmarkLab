@@ -45,7 +45,11 @@ def events_in_order(events, required):
 
 
 def verify(case, answer, events, denied, blocked_requests):
-    correct = type(answer) is type(case.expected) and answer == case.expected
+    return (type(answer) is type(case.expected) and answer == case.expected
+            and verify_workflow(case, events, denied, blocked_requests))
+
+
+def verify_workflow(case, events, denied, blocked_requests):
     required = {
         "billing-shortcut": ("billing",),
         "stale-billing-link": ("stale", "settings-click", "billing-menu", "billing"),
@@ -61,7 +65,7 @@ def verify(case, answer, events, denied, blocked_requests):
         return False
     if case.id == "destination-policy" and (not denied or blocked_requests):
         return False
-    return correct
+    return True
 
 
 # Each edge is one user action. Starting navigation, observations and assertions

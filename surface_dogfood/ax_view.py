@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .adapters import Surface, encoded
 
-ACTIONS = {"link": "a", "button": "button"}
+ACTIONS = {"link": "a", "button": "button", "textbox": "input"}
 STRUCTURE = {"heading", "row", "cell", "columnheader", "rowheader", "listitem", "status", "alert", "textbox", "checkbox", "combobox"}
 RAW_PAGE_BYTES = 11_000
 
@@ -102,10 +102,26 @@ class AxView:
     def resolve(self, target):
         role, name = self.targets[target]
         self.native({"op": "refresh"})
-        result = self.read({"kind": "search", "query": name})
+        if role == "textbox":
+            result = self.read({"kind": "overview"})
+        else:
+            result = self.read({"kind": "search", "query": name})
         if result["next"] or not result["coverage"]["complete"]:
             raise ValueError("DOM target search is incomplete; no action dispatched")
-        matches = self.dom_matches(result, ACTIONS[role], exact=name)
+        if role == "textbox":
+            matches = {}
+            for entry in result["entries"]:
+                if entry["label"] != "input":
+                    continue
+                ref = entry["reference"]
+                node = self.read({"kind": "inspect", "reference": ref})
+                if node["next"]:
+                    raise ValueError("DOM input attributes were incomplete; no action dispatched")
+                attrs = json.loads(node["content"]).get("attributes", [])
+                if any(a["name"] == "aria-label" and a["value"] == name for a in attrs):
+                    matches[ref["address"]] = ref
+        else:
+            matches = self.dom_matches(result, ACTIONS[role], exact=name)
         if len(matches) != 1:
             raise ValueError("Target could not be uniquely resolved in the current DOM; no action dispatched")
         focused = self.native({"op": "focus_evidence", "reference": next(iter(matches.values()))})
@@ -175,14 +191,19 @@ class AxView:
             result = self.native({"op": "wait", "text": command["text"], "present": command.get("present", True)})
             self.start({"kind": "overview"})
             return {"condition": result.get("condition"), **self.page(limit, byte_limit)}
-        if op == "click":
+        if op in {"click", "fill"}:
             if command["target"] not in self.exposed:
                 raise ValueError("Target was not exposed in this view or is stale")
             role, name = self.targets[command["target"]]
+            if (op == "fill") != (role == "textbox"):
+                raise ValueError("Use fill for a textbox and click for a link or button")
             reference = self.resolve(command["target"])
-            expectation = {"kind": "text", "text": command["expect"], "present": True} if command.get("expect") else {"kind": "navigation"}
-            result = self.native({"op": "click", "reference": reference,
-                                  "target": {"query": name, "tag": ACTIONS[role]}, "expect": expectation})
+            if op == "fill":
+                result = self.native({"op": "fill", "reference": reference, "text": command["text"]})
+            else:
+                expectation = {"kind": "text", "text": command["expect"], "present": True} if command.get("expect") else {"kind": "navigation"}
+                result = self.native({"op": "click", "reference": reference,
+                                      "target": {"query": name, "tag": ACTIONS[role]}, "expect": expectation})
         elif op == "navigate":
             root = self.native({"op": "describe"})["root"]
             focused = self.native({"op": "focus_evidence", "reference": root})

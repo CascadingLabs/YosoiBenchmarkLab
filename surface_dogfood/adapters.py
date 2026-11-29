@@ -162,7 +162,7 @@ class Adapter:
         operations = ({"snapshot", "refresh", "href", "wait"} | EFFECTS if self.config["arm"] == "playwright"
                       else READ_OPS | EFFECTS | {"focus_evidence", "network_subscribe", "network_wait", "wait"})
         if self.config["arm"] == "surface-ax":
-            operations = {"snapshot", "next", "search", "dom_search", "click", "navigate", "wait"}
+            operations = {"snapshot", "next", "search", "dom_search", "click", "fill", "navigate", "wait"}
         if self.config.get("document"):
             operations = {"describe", "read"}
         if op not in operations:

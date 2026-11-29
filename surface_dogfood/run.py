@@ -16,7 +16,7 @@ import time
 import uuid
 
 from .adapters import Adapter, CALLS, REPLY_BYTES, SECONDS, encoded
-from .cases import CASES, VERSION, fixture, minimum_actions, verify, write_document
+from .cases import CASES, VERSION, fixture, minimum_actions, verify, verify_workflow, write_document
 from .reference import perform
 from .telemetry import Langfuse, codex_usage, jsonl
 
@@ -40,7 +40,8 @@ operations pass role and exact name from the current snapshot, plus text for fil
 Navigate accepts url. To test destination policy, call navigate with the supplied destination."""
 AX_GUIDE = """Use benchmark.step only. Start with {"op":"snapshot"} for a compact accessibility view.
 Click a link or button by passing its id as target. Click returns a receipt and a fresh view.
-When you know what text should appear, pass it as expect. If a click is Unconfirmed, inspect
+Fill a textbox by passing its id as target and the desired text.
+When you know what text should appear after a click, pass it as expect. If a click is Unconfirmed, inspect
 the returned view for evidence of the effect before trying again. Navigate accepts url.
 Use search with query to narrow a view, or next with view to continue when more is true.
 Use dom_search with query and scope (row, link, or button) when AX omits needed details.
@@ -68,6 +69,11 @@ def codex_attempt(config, case, args, destination):
     save(schema_path, SCHEMA)
     guide = {"surface": SURFACE_GUIDE, "surface-ax": AX_GUIDE, "playwright": PLAYWRIGHT_GUIDE}[config["arm"]]
     prompt = f"{guide}\n\nTask: {case.goal}\nReturn only the requested result as the answer field."
+    if args.mode == "ax-batch":
+        if not case.format:
+            prompt += f"\nThe starting path is {case.start}. You can navigate to the same path to reload a page."
+        prompt += ("\nUse just the requested value, with no sentence, added punctuation, or explanation."
+                   " For an allow/deny verdict, return lowercase allowed or denied.")
     (destination / "prompt.txt").write_text(prompt)
     command = [args.codex, "--ask-for-approval", "never", "exec", "--ignore-user-config", "--json",
                "--skip-git-repo-check", "--sandbox", "read-only", "-C", str(sandbox), "-m", MODEL,
@@ -132,6 +138,10 @@ def attempt(case, arm, args, destination, campaign, langfuse=None):
             answer, error, thread, fallback_usage = codex_attempt(config, case, args, destination)
         rows = jsonl(destination / "tools.jsonl")
         denied = any(isinstance(row["result"], dict) and row["result"].get("denied") for row in rows)
+        workflow_passed = None if case.format else (
+            error is None and verify_workflow(case, world.events, denied, world.blocked_requests)
+        )
+        answer_exact = type(answer) is type(case.expected) and answer == case.expected
         passed = error is None and verify(case, answer, world.events, denied, world.blocked_requests)
         save(destination / "fixture.json", {"events": world.events, "blocked_requests": world.blocked_requests})
         if arm == "repeat-diagnostic" and passed:
@@ -147,7 +157,7 @@ def attempt(case, arm, args, destination, campaign, langfuse=None):
     usage, rounds = codex_usage(thread, started)
     result = {"id": str(uuid.uuid4()), "campaign": campaign, "version": VERSION, "case": case.id,
               "arm": arm, "goal": case.goal, "started": started.isoformat(), "passed": passed,
-              "answer": answer, "error": error, "artifact": str(destination), "archive": archive.is_file(),
+              "answer": answer, "answer_exact": answer_exact, "workflow_passed": workflow_passed, "error": error, "artifact": str(destination), "archive": archive.is_file(),
               "seconds": elapsed, "tool_calls": len(rows), "tool_reply_bytes": sum(row["bytes"] for row in rows),
               "effects_requested": sum(row["command"].get("op") in {"click", "fill", "key", "navigate"} for row in rows),
               "policy_denials": [row["result"] for row in rows if isinstance(row["result"], dict) and row["result"].get("denied")],
@@ -195,31 +205,34 @@ def verify_ingestion(langfuse, trace):
         time.sleep(1)
 
 
-def comparison(results):
+def comparison(results, browser_arm):
     def tokens(row):
         return (row.get("usage", {}).get("total") or {}).get("input_tokens")
 
     def arm(name):
         rows = [row for row in results if row["arm"] == name]
-        return {"passed": sum(row["passed"] for row in rows), "attempted": len(rows)}
+        return {"passed": sum(row["passed"] for row in rows), "attempted": len(rows),
+                "workflow_passed": sum(row.get("workflow_passed") is True for row in rows)}
 
-    pairs, references = {}, {}
+    pairs, timings, references = {}, {}, {}
     for case in CASES:
         rows = [row for row in results if row["case"] == case.id]
-        paired = {row["arm"]: tokens(row) for row in rows if row["passed"] and row["arm"] in {"surface", "playwright"}}
-        if not case.format and paired.keys() == {"surface", "playwright"}:
+        paired = {row["arm"]: tokens(row) for row in rows if row["passed"] and row["arm"] in {browser_arm, "playwright"}}
+        if not case.format and paired.keys() == {browser_arm, "playwright"}:
             pairs[case.id] = paired
+            timings[case.id] = {row["arm"]: row["seconds"] for row in rows if row["arm"] in paired}
         samples = [row["seconds"] for row in rows if row["arm"] == "reference" and row["passed"]]
         references[case.id] = {"successful_samples": len(samples), "minimum_seconds": min(samples, default=None),
                                "median_seconds": median(samples) if samples else None,
                                "action_minimum": minimum_actions(case)}
-    return {"surface": arm("surface"), "playwright": arm("playwright"),
-            "paired_success_input_tokens": pairs, "references": references}
+    return {browser_arm: arm(browser_arm), "playwright": arm("playwright"),
+            **({"surface-documents": arm("surface")} if browser_arm == "surface-ax" else {}),
+            "paired_success_input_tokens": pairs, "paired_success_seconds": timings, "references": references}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["validate", "smoke", "batch", "ax-pilot"])
+    parser.add_argument("mode", choices=["validate", "smoke", "batch", "ax-pilot", "ax-batch"])
     parser.add_argument("--yosoi", required=True)
     parser.add_argument("--yosoi-revision", required=True)
     parser.add_argument("--chrome", required=True)
@@ -249,6 +262,7 @@ def main():
          "call_budget": CALLS, "time_budget_seconds": SECONDS, "reply_byte_budget": REPLY_BYTES,
          "lab_source_files": {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
                               for path in sorted((ROOT / "surface_dogfood").glob("*.py"))}})
+    browser_arm = "surface-ax" if args.mode == "ax-batch" else "surface"
     results = []
     if args.mode == "validate":
         for case in CASES:
@@ -263,7 +277,7 @@ def main():
                 (5, ("surface-ax", "playwright"))) for arm in arms]
         else:
             selections = [(case, arm) for index, case in enumerate(CASES)
-                          for arm in (("surface",) if case.format else (("surface", "playwright") if index % 2 == 0 else ("playwright", "surface")))]
+                          for arm in (("surface",) if case.format else ((browser_arm, "playwright") if index % 2 == 0 else ("playwright", browser_arm)))]
         for case, arm in selections:
             result = attempt(case, arm, args, args.output / case.id / arm, campaign, langfuse)
             results.append(result)
@@ -273,15 +287,15 @@ def main():
                 result["langfuse_error"] = str(failure)
                 result["trace_readback"] = False
             save(Path(result["artifact"]) / "result.json", result)
-        if args.mode == "batch":
+        if args.mode in {"batch", "ax-batch"}:
             for case in CASES:
                 for trial in range(1, 6):
                     results.append(attempt(case, "reference", args, args.output / case.id / f"reference-{trial}", campaign))
-    if args.chromedriver and args.mode in {"validate", "batch"}:
+    if args.chromedriver and args.mode in {"validate", "batch", "ax-batch"}:
         results.append(attempt(CASES[5], "repeat-diagnostic", args, args.output / "repeat-diagnostic", campaign))
     save(args.output / "summary.json", results)
-    if args.mode == "batch":
-        save(args.output / "comparison.json", comparison(results))
+    if args.mode in {"batch", "ax-batch"}:
+        save(args.output / "comparison.json", comparison(results, browser_arm))
     return 0 if all(result["passed"] and result.get("trace_readback", True) for result in results) else 1
 
 

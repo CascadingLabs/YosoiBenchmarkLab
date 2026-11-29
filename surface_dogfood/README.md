@@ -78,3 +78,9 @@ alongside model-visible tool replies.
 The pilot exercises page budgets with Terra. It does not measure a smaller
 model or enforce a provider-specific token budget. Byte and item caps bound
 each page, and cumulative conversation context remains a separate metric.
+
+Run `ax-batch` for all ten cases. It uses the compact AX adapter for browser
+cases, the existing Surface document reader for flat files, and fresh Playwright
+attempts for the browser cases. It retains the same strict verifier and
+reports workflow completion and exact answers separately. Both agent arms
+receive the starting path and explicit answer-format instructions.
